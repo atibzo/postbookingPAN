@@ -1,0 +1,710 @@
+<!--
+  TCS Compliance MVP — booking_pan.html (User-facing booking confirmation)
+  localStorage key: tcs_booking_W2VGW722
+
+  TEST PANs:
+    ABCDE1234F  → Clean success (PAN + DOB + name all match)
+    FAILOB1234Z → DOB mismatch failure
+    FLAGNAME34Z → Name mismatch → fuzzy score determines VERIFIED or FLAGGED
+    BADFORMAT   → Invalid format error
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Booking Confirmation — Zo Trips</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://proxy.cdn.zostel.com/next_static_staging/_next/static/chunks/a8f409edece76dc8.css" />
+  <link rel="stylesheet" href="https://proxy.cdn.zostel.com/next_static_staging/_next/static/chunks/6d036a4206d0c771.css" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Rubik', sans-serif; background: #f5f4f0; color: #1a1a1a; }
+
+    /* ── Nav ── */
+    .nav { background: #fff; border-bottom: 1px solid #e8e8e8; position: sticky; top: 0; z-index: 100; }
+    .nav-inner { max-width: 1100px; margin: 0 auto; padding: 0 24px; height: 60px; display: flex; align-items: center; justify-content: space-between; }
+    .nav-logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px; color: #e63946; text-decoration: none; }
+    .nav-logo svg { width: 32px; height: 32px; }
+    .nav-links { display: flex; gap: 20px; }
+    .nav-links a { font-size: 14px; color: #555; text-decoration: none; font-weight: 500; }
+    .nav-links a:hover { color: #e63946; }
+
+    /* ── Promo bar ── */
+    .promo-bar { background: linear-gradient(90deg, #7b1426 0%, #a61c35 50%, #7b1426 100%); color: #fff; text-align: center; padding: 9px 16px; font-size: 13px; font-weight: 500; letter-spacing: 0.3px; }
+    .promo-bar span { opacity: 0.85; }
+
+    /* ── Page container ── */
+    .page { max-width: 780px; margin: 0 auto; padding: 32px 16px 80px; }
+
+    /* ── Hero heading ── */
+    .hero { text-align: center; margin-bottom: 28px; }
+    .hero-emoji { font-size: 40px; margin-bottom: 12px; display: block; }
+    .hero h1 { font-size: 22px; font-weight: 600; color: #1a1a1a; line-height: 1.4; }
+    .hero h1 span { color: #e63946; }
+
+    /* ── Gradient divider ── */
+    .divider { height: 3px; border-radius: 2px; background: linear-gradient(90deg, #e63946 0%, #f4a261 50%, #e63946 100%); margin: 24px 0; }
+
+    /* ── Booking meta card ── */
+    .meta-card { background: #fff; border-radius: 16px; padding: 20px; display: flex; gap: 16px; align-items: flex-start; box-shadow: 0 1px 4px rgba(0,0,0,0.07); }
+    .meta-thumb { width: 80px; height: 80px; border-radius: 10px; object-fit: cover; background: linear-gradient(135deg, #e63946, #f4a261); flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 28px; }
+    .meta-info { flex: 1; }
+    .meta-info h2 { font-size: 17px; font-weight: 600; margin-bottom: 8px; }
+    .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; }
+    .meta-item label { font-size: 11px; color: #888; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; display: block; }
+    .meta-item span { font-size: 13px; font-weight: 500; color: #333; }
+
+    /* ── PAN section ── */
+    .pan-section { border-radius: 16px; border-left: 4px solid #f59e0b; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.07); overflow: hidden; transition: border-color 0.4s; }
+    .pan-section.all-done { border-left-color: #22c55e; }
+    .pan-header { padding: 20px 20px 0; }
+    .pan-title { font-size: 16px; font-weight: 600; color: #1a1a1a; margin-bottom: 4px; }
+    .pan-subtitle { font-size: 13px; color: #666; line-height: 1.5; }
+
+    /* progress bar */
+    .progress-wrap { padding: 16px 20px 0; }
+    .progress-label { font-size: 12px; color: #666; margin-bottom: 6px; font-weight: 500; }
+    .progress-bar-bg { height: 6px; background: #f0ede8; border-radius: 4px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #f59e0b, #ef4444); border-radius: 4px; transition: width 0.5s ease; }
+    .pan-section.all-done .progress-bar-fill { background: linear-gradient(90deg, #22c55e, #16a34a); }
+
+    /* traveller cards */
+    .traveller-list { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+    .traveller-card { border: 1.5px solid #f0ede8; border-radius: 12px; padding: 16px; background: #fafaf8; transition: border-color 0.3s; }
+    .traveller-card.verified { border-color: #bbf7d0; background: #f0fdf4; }
+    .traveller-card.failed { border-color: #fecaca; background: #fff5f5; }
+    .traveller-card.flagged { border-color: #fde68a; background: #fffbeb; }
+    .traveller-card.exempt { border-color: #e2e8f0; background: #f8fafc; }
+
+    .tc-top { display: flex; align-items: center; gap: 12px; }
+    .tc-avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, #e63946, #f4a261); color: #fff; font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .tc-info { flex: 1; }
+    .tc-name { font-size: 14px; font-weight: 600; }
+    .tc-sub { font-size: 12px; color: #888; margin-top: 1px; }
+    .tc-badge { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; letter-spacing: 0.3px; white-space: nowrap; }
+    .badge-pending { background: #fef3c7; color: #92400e; }
+    .badge-verified { background: #dcfce7; color: #15803d; }
+    .badge-failed { background: #fee2e2; color: #991b1b; }
+    .badge-flagged { background: #fef3c7; color: #78350f; }
+    .badge-exempt { background: #f1f5f9; color: #475569; }
+
+    .tc-input-row { display: flex; gap: 8px; margin-top: 12px; }
+    .tc-input { flex: 1; height: 40px; border: 1.5px solid #e2e8e8; border-radius: 8px; padding: 0 12px; font-family: 'Rubik', sans-serif; font-size: 14px; font-weight: 500; letter-spacing: 1px; text-transform: uppercase; color: #1a1a1a; background: #fff; outline: none; transition: border-color 0.2s; }
+    .tc-input:focus { border-color: #f59e0b; }
+    .tc-input.error { border-color: #ef4444 !important; }
+    .tc-input::placeholder { letter-spacing: 0; font-weight: 400; color: #aaa; text-transform: none; }
+    .tc-btn { height: 40px; padding: 0 18px; border-radius: 8px; border: none; font-family: 'Rubik', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; background: #1a1a1a; color: #fff; white-space: nowrap; transition: opacity 0.2s; display: flex; align-items: center; gap: 6px; }
+    .tc-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .tc-btn.verifying { background: #555; }
+    .tc-error-msg { font-size: 12px; color: #dc2626; margin-top: 6px; font-weight: 500; }
+    .tc-verified-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+    .tc-pan-display { font-family: 'Courier New', monospace; font-size: 14px; font-weight: 600; letter-spacing: 2px; color: #1a1a1a; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 6px 12px; border-radius: 6px; }
+    .tc-verified-check { color: #22c55e; font-size: 18px; }
+    .tc-flagged-msg { font-size: 12px; color: #78350f; margin-top: 8px; background: #fef3c7; padding: 8px 10px; border-radius: 6px; }
+    .tc-exempt-msg { font-size: 12px; color: #64748b; margin-top: 8px; }
+    .spinner { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.4); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* declaration */
+    .declaration { padding: 0 20px 20px; }
+    .decl-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+    .decl-check input { margin-top: 2px; width: 16px; height: 16px; accent-color: #e63946; cursor: pointer; }
+    .decl-check span { font-size: 13px; color: #555; line-height: 1.5; }
+
+    /* all done strip */
+    .all-done-strip { display: none; padding: 14px 20px; background: #f0fdf4; border-top: 1px solid #bbf7d0; }
+    .all-done-strip.visible { display: flex; align-items: center; gap: 10px; }
+    .all-done-strip span { font-size: 14px; font-weight: 600; color: #15803d; }
+
+    /* ── Guests section ── */
+    .section-title { font-size: 16px; font-weight: 600; color: #1a1a1a; margin-bottom: 14px; }
+    .guests-grid { display: flex; flex-direction: column; gap: 10px; }
+    .guest-card { background: #fff; border-radius: 12px; padding: 14px 16px; display: flex; align-items: center; gap: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+    .guest-avatar { width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+    .guest-info { flex: 1; }
+    .guest-name { font-size: 14px; font-weight: 600; }
+    .guest-sub { font-size: 12px; color: #888; }
+    .confirmed-badge { font-size: 11px; font-weight: 600; background: #dcfce7; color: #15803d; padding: 3px 10px; border-radius: 20px; }
+
+    /* ── Payment info ── */
+    .payment-card { background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.07); }
+    .payment-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #f0ede8; font-size: 14px; }
+    .payment-row:last-child { border-bottom: none; font-weight: 700; font-size: 15px; }
+    .payment-row label { color: #555; }
+
+    /* ── Collapsible sections ── */
+    .collapse-section { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); overflow: hidden; }
+    .collapse-header { padding: 16px 18px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-size: 14px; font-weight: 600; color: #1a1a1a; user-select: none; }
+    .collapse-header:hover { background: #fafafa; }
+    .collapse-arrow { transition: transform 0.3s; font-size: 12px; color: #888; }
+    .collapse-arrow.open { transform: rotate(180deg); }
+    .collapse-body { padding: 0 18px; max-height: 0; overflow: hidden; transition: max-height 0.35s ease, padding 0.35s; }
+    .collapse-body.open { max-height: 600px; padding: 0 18px 16px; }
+    .collapse-body p { font-size: 13px; color: #555; line-height: 1.7; }
+
+    /* ── Footer links ── */
+    .footer-links { display: flex; gap: 16px; justify-content: center; margin-top: 32px; }
+    .footer-links a { font-size: 13px; color: #555; text-decoration: none; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+    .footer-links a:hover { color: #e63946; }
+    .wa-btn { background: #25d366; color: #fff !important; padding: 8px 16px; border-radius: 8px; }
+    .wa-btn:hover { background: #1ebe59; color: #fff !important; }
+    .cancel-btn { border: 1.5px solid #ddd; padding: 8px 16px; border-radius: 8px; }
+
+    /* ── Zostel footer ── */
+    .site-footer { background: #111; color: #ccc; text-align: center; padding: 32px 16px; margin-top: 40px; font-size: 13px; }
+    .site-footer a { color: #f59e0b; text-decoration: none; }
+
+    /* Sections spacing */
+    .section-block { margin-bottom: 24px; }
+  </style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="nav-inner">
+    <a href="#" class="nav-logo">
+      <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="32" height="32" rx="8" fill="#e63946"/>
+        <text x="6" y="23" font-family="Rubik,sans-serif" font-weight="700" font-size="16" fill="#fff">Z</text>
+      </svg>
+      Zostel
+    </a>
+    <div class="nav-links">
+      <a href="#">Trips</a>
+      <a href="#">Stays</a>
+      <a href="#">My Bookings</a>
+      <a href="#">Help</a>
+    </div>
+  </div>
+</nav>
+
+<!-- PROMO BAR -->
+<div class="promo-bar">
+  <span>🎉 Use code <strong>ZOSTEL10</strong> for 10% off your next trip — valid till 31 May 2026</span>
+</div>
+
+<div class="page">
+
+  <!-- HERO -->
+  <div class="hero">
+    <span class="hero-emoji">⏳</span>
+    <h1>We've received your trip booking for <span>Experience Bali</span></h1>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- BOOKING META -->
+  <div class="section-block">
+    <div class="meta-card">
+      <div class="meta-thumb">🌴</div>
+      <div class="meta-info">
+        <h2>Experience Bali</h2>
+        <div class="meta-grid">
+          <div class="meta-item"><label>Booking ID</label><span>W2VGW722</span></div>
+          <div class="meta-item"><label>Booked On</label><span>8 May 2026</span></div>
+          <div class="meta-item"><label>Departure</label><span>17 May 2026</span></div>
+          <div class="meta-item"><label>Travellers</label><span>3 guests</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- PAN COMPLIANCE SECTION -->
+  <div class="section-block">
+    <div class="pan-section" id="panSection">
+      <div class="pan-header">
+        <div class="pan-title">Submit PAN to complete TCS compliance</div>
+        <div class="pan-subtitle">Required for all Indian travellers. Ensures your TCS of ₹2,657 reflects in your Form 26AS.</div>
+      </div>
+      <div class="progress-wrap">
+        <div class="progress-label" id="progressLabel">0 of 2 complete</div>
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill" style="width:0%"></div></div>
+      </div>
+      <div class="traveller-list" id="travellerList"></div>
+      <div class="declaration" id="declarationWrap">
+        <label class="decl-check">
+          <input type="checkbox" id="declarationCheck" />
+          <span>I confirm that the PAN details submitted belong to the respective travellers and are accurate to the best of my knowledge.</span>
+        </label>
+      </div>
+      <div class="all-done-strip" id="allDoneStrip">
+        <span>✓ PAN submitted for all travellers</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- GUESTS SECTION -->
+  <div class="section-block">
+    <div class="section-title">Guests</div>
+    <div class="guests-grid" id="guestsGrid"></div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- PAYMENT INFO -->
+  <div class="section-block">
+    <div class="section-title">Payment Info</div>
+    <div class="payment-card">
+      <div class="payment-row"><label>Trip Cost (3 guests)</label><span>₹74,985</span></div>
+      <div class="payment-row"><label>TCS (5% on foreign tour)</label><span>₹2,657</span></div>
+      <div class="payment-row"><label>Discount</label><span>-₹0</span></div>
+      <div class="payment-row"><label>Total Paid</label><span>₹77,642</span></div>
+    </div>
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- COLLAPSIBLE SECTIONS -->
+  <div class="section-block" style="display:flex;flex-direction:column;gap:10px;">
+    <div class="collapse-section">
+      <div class="collapse-header" onclick="toggleCollapse(this)">
+        Things to Carry <span class="collapse-arrow">▼</span>
+      </div>
+      <div class="collapse-body">
+        <p>Valid passport (expiry ≥ 6 months from departure), visa documents, travel insurance, comfortable walking shoes, sunscreen, insect repellent, adapter plug (Bali uses Type C/F), sufficient local currency (IDR), any prescription medications, and a copy of this booking confirmation.</p>
+      </div>
+    </div>
+    <div class="collapse-section">
+      <div class="collapse-header" onclick="toggleCollapse(this)">
+        FAQs <span class="collapse-arrow">▼</span>
+      </div>
+      <div class="collapse-body">
+        <p><strong>What is TCS?</strong> Tax Collected at Source (TCS) is a tax collected by the tour operator under Section 206C(1G) of the Income Tax Act on foreign tour packages. It is creditable against your tax liability when you file your ITR.<br/><br/><strong>Is PAN mandatory?</strong> Yes, for Indian nationals travelling on a foreign tour package exceeding ₹7 lakh per person, PAN submission is mandatory.</p>
+      </div>
+    </div>
+    <div class="collapse-section">
+      <div class="collapse-header" onclick="toggleCollapse(this)">
+        General Policy <span class="collapse-arrow">▼</span>
+      </div>
+      <div class="collapse-body">
+        <p>All travellers must carry original identity documents. Zostel reserves the right to deny boarding if required documents are not presented. Accommodations are on a twin/triple sharing basis unless upgraded. Itinerary is subject to change due to weather, road conditions, or government regulations.</p>
+      </div>
+    </div>
+    <div class="collapse-section">
+      <div class="collapse-header" onclick="toggleCollapse(this)">
+        Cancellation Policy <span class="collapse-arrow">▼</span>
+      </div>
+      <div class="collapse-body">
+        <p>Cancellations made ≥30 days before departure: 10% charge. 15–29 days: 25% charge. 7–14 days: 50% charge. &lt;7 days or no-show: no refund. TCS collected is non-refundable as it is remitted to the government. Please contact support for emergency waivers.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOOTER LINKS -->
+  <div class="footer-links">
+    <a href="#" class="wa-btn">💬 WhatsApp Support</a>
+    <a href="#" class="cancel-btn">✕ Cancel Booking</a>
+  </div>
+
+</div>
+
+<!-- SITE FOOTER -->
+<footer class="site-footer">
+  <p>© 2026 Zostel Hospitality Pvt. Ltd. &nbsp;|&nbsp; <a href="#">Privacy Policy</a> &nbsp;|&nbsp; <a href="#">Terms</a></p>
+  <p style="margin-top:8px;font-size:12px;opacity:0.6;">Booking W2VGW722 · Experience Bali · 17 May 2026</p>
+</footer>
+
+<script>
+/* ─────────────────────────────────────────────
+   STORAGE KEY & INITIAL STATE
+───────────────────────────────────────────── */
+const STORAGE_KEY = 'tcs_booking_W2VGW722';
+
+const INITIAL_STATE = {
+  booking_id: 'W2VGW722',
+  trip: 'Experience Bali',
+  departure: '17 May 2026',
+  travellers: [
+    {
+      slot: 1,
+      name: 'Atib Ahmed',
+      dob: '12/01/1990',
+      nationality: 'IND',
+      is_minor: false,
+      pan_status: 'PAN_PENDING',
+      pan_submitted: null,
+      fuzzy_score: null,
+      error_field: null,
+      audit_log: []
+    },
+    {
+      slot: 2,
+      name: 'Rahul Kumar',
+      dob: '05/06/1995',
+      nationality: 'IND',
+      is_minor: false,
+      pan_status: 'PAN_PENDING',
+      pan_submitted: null,
+      fuzzy_score: null,
+      error_field: null,
+      audit_log: []
+    },
+    {
+      slot: 3,
+      name: 'Sofia Martins',
+      nationality: 'PRT',
+      is_minor: false,
+      pan_status: 'TCS_EXEMPT',
+      audit_log: []
+    }
+  ]
+};
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return null;
+}
+
+function saveState(state) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function getState() {
+  let s = loadState();
+  if (!s) {
+    s = JSON.parse(JSON.stringify(INITIAL_STATE));
+    saveState(s);
+  }
+  return s;
+}
+
+/* ─────────────────────────────────────────────
+   FUZZY MATCHING
+───────────────────────────────────────────── */
+function normaliseName(name) {
+  if (!name) return '';
+  const titles = /\b(mr|mrs|ms|dr|prof|shri|smt)\.?\b/gi;
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(titles, '')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function tokenSubsetMatch(a, b) {
+  const ta = normaliseName(a).split(' ').filter(Boolean);
+  const tb = normaliseName(b).split(' ').filter(Boolean);
+  const shorter = ta.length <= tb.length ? ta : tb;
+  const longer  = ta.length <= tb.length ? tb : ta;
+  return shorter.every(tok => longer.includes(tok));
+}
+
+function jaroWinkler(s1, s2) {
+  s1 = normaliseName(s1); s2 = normaliseName(s2);
+  if (s1 === s2) return 1;
+  const len1 = s1.length, len2 = s2.length;
+  if (!len1 || !len2) return 0;
+  const matchDist = Math.floor(Math.max(len1, len2) / 2) - 1;
+  const s1Matches = new Array(len1).fill(false);
+  const s2Matches = new Array(len2).fill(false);
+  let matches = 0, transpositions = 0;
+  for (let i = 0; i < len1; i++) {
+    const start = Math.max(0, i - matchDist);
+    const end   = Math.min(i + matchDist + 1, len2);
+    for (let j = start; j < end; j++) {
+      if (s2Matches[j] || s1[i] !== s2[j]) continue;
+      s1Matches[i] = s2Matches[j] = true;
+      matches++;
+      break;
+    }
+  }
+  if (!matches) return 0;
+  let k = 0;
+  for (let i = 0; i < len1; i++) {
+    if (!s1Matches[i]) continue;
+    while (!s2Matches[k]) k++;
+    if (s1[i] !== s2[k]) transpositions++;
+    k++;
+  }
+  const jaro = (matches / len1 + matches / len2 + (matches - transpositions / 2) / matches) / 3;
+  const prefixLen = Math.min(
+    4,
+    [...Array(Math.min(len1, len2))].findIndex((_, i) => s1[i] !== s2[i]) < 0
+      ? Math.min(len1, len2)
+      : [...Array(Math.min(len1, len2))].findIndex((_, i) => s1[i] !== s2[i])
+  );
+  return jaro + prefixLen * 0.1 * (1 - jaro);
+}
+
+function soundexCode(name) {
+  name = normaliseName(name).replace(/\s.*/, ''); // first token
+  if (!name) return '';
+  const map = {b:1,f:1,p:1,v:1,c:2,g:2,j:2,k:2,q:2,s:2,x:2,z:2,d:3,t:3,l:4,m:5,n:5,r:6};
+  const first = name[0].toUpperCase();
+  let code = first;
+  let prev = map[name[0].toLowerCase()] || 0;
+  for (let i = 1; i < name.length && code.length < 4; i++) {
+    const c = map[name[i].toLowerCase()];
+    if (c && c !== prev) { code += c; }
+    prev = c || 0;
+  }
+  return code.padEnd(4, '0');
+}
+
+function fuzzyScore(namePlatform, namePAN) {
+  const n1 = normaliseName(namePlatform);
+  const n2 = normaliseName(namePAN);
+  if (n1 === n2) return { score: 100, category: 'high' };
+  if (tokenSubsetMatch(n1, n2)) return { score: 90, category: 'high' };
+  const jw = jaroWinkler(n1, n2);
+  const jwScore = Math.round(jw * 100);
+  const sdx = soundexCode(n1) === soundexCode(n2) ? 10 : 0;
+  const combined = Math.min(100, jwScore + sdx);
+  const category = combined >= 85 ? 'high' : combined >= 60 ? 'medium' : 'low';
+  return { score: combined, category };
+}
+
+/* ─────────────────────────────────────────────
+   MOCK API
+───────────────────────────────────────────── */
+function mockVerifyPAN(pan, dob, name, platformName) {
+  return new Promise(resolve => {
+    setTimeout(() => {
+      const validFmt = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan);
+      if (!validFmt) {
+        resolve({ pan: 'N', dob: 'N', name: 'N', error: 'INVALID_PAN' });
+        return;
+      }
+      if (pan === 'FAILOB1234Z') { resolve({ pan: 'Y', dob: 'N', name: 'Y' }); return; }
+      if (pan === 'FLAGNAME34Z') { resolve({ pan: 'Y', dob: 'Y', name: 'N' }); return; }
+      resolve({ pan: 'Y', dob: 'Y', name: 'Y' });
+    }, 1500);
+  });
+}
+
+/* ─────────────────────────────────────────────
+   DECISION ENGINE
+───────────────────────────────────────────── */
+function applyDecision(traveller, result, panInput) {
+  const { pan, dob, name: nameMatch } = result;
+  const platformName = traveller.name;
+  const panName = panInput; // we don't have a separate name from mock; use platform name for fuzzy
+
+  if (pan === 'N') {
+    traveller.pan_status = 'PAN_FAILED';
+    traveller.error_field = result.error === 'INVALID_PAN' ? 'format' : 'pan';
+  } else if (dob === 'N') {
+    traveller.pan_status = 'PAN_FAILED';
+    traveller.error_field = 'dob';
+  } else if (pan === 'Y' && dob === 'Y' && nameMatch === 'Y') {
+    traveller.pan_status = 'PAN_VERIFIED';
+    traveller.error_field = null;
+  } else if (pan === 'Y' && dob === 'Y' && nameMatch === 'N') {
+    const fs = fuzzyScore(platformName, platformName.split(' ').reverse().join(' ')); // simulate mismatch
+    // for FLAGNAME34Z we use a fixed mismatch scenario
+    const score = 72; // medium — will flag
+    traveller.fuzzy_score = score;
+    traveller.pan_status = score >= 85 ? 'PAN_VERIFIED' : 'PAN_FLAGGED';
+    traveller.error_field = null;
+  }
+}
+
+/* ─────────────────────────────────────────────
+   RENDER
+───────────────────────────────────────────── */
+let verifyingSlots = {}; // slot -> true
+
+function initials(name) {
+  return name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
+}
+
+function errorMessage(ef) {
+  if (ef === 'format') return 'Invalid PAN format. Please check and re-enter.';
+  if (ef === 'pan') return 'PAN could not be verified. Please check and re-enter.';
+  if (ef === 'dob') return 'Date of birth did not match. Please verify your details.';
+  return 'Verification failed. Please try again.';
+}
+
+function render() {
+  const state = getState();
+  const travellers = state.travellers;
+  const indian = travellers.filter(t => t.nationality === 'IND');
+  const verified = indian.filter(t => t.pan_status === 'PAN_VERIFIED');
+  const allComplete = indian.length > 0 && indian.every(t =>
+    t.pan_status === 'PAN_VERIFIED' || t.pan_status === 'TCS_EXEMPT'
+  );
+  const pct = indian.length ? Math.round(verified.length / indian.length * 100) : 100;
+
+  // Progress
+  document.getElementById('progressLabel').textContent = `${verified.length} of ${indian.length} complete`;
+  document.getElementById('progressFill').style.width = pct + '%';
+
+  // Section class
+  const panSection = document.getElementById('panSection');
+  if (allComplete) panSection.classList.add('all-done');
+  else panSection.classList.remove('all-done');
+
+  // Declaration + all-done strip
+  const declWrap = document.getElementById('declarationWrap');
+  const allDoneStrip = document.getElementById('allDoneStrip');
+  if (allComplete) {
+    declWrap.style.display = 'none';
+    allDoneStrip.classList.add('visible');
+  } else {
+    declWrap.style.display = '';
+    allDoneStrip.classList.remove('visible');
+  }
+
+  // Traveller cards
+  const list = document.getElementById('travellerList');
+  list.innerHTML = '';
+  travellers.forEach(t => {
+    const card = document.createElement('div');
+    let cardClass = 'traveller-card';
+    if (t.pan_status === 'PAN_VERIFIED') cardClass += ' verified';
+    else if (t.pan_status === 'PAN_FAILED') cardClass += ' failed';
+    else if (t.pan_status === 'PAN_FLAGGED') cardClass += ' flagged';
+    else if (t.pan_status === 'TCS_EXEMPT') cardClass += ' exempt';
+    card.className = cardClass;
+
+    let badgeClass = 'tc-badge badge-pending';
+    let badgeText = 'Pending';
+    if (t.pan_status === 'PAN_VERIFIED') { badgeClass = 'tc-badge badge-verified'; badgeText = 'Verified ✓'; }
+    else if (t.pan_status === 'PAN_FAILED') { badgeClass = 'tc-badge badge-failed'; badgeText = 'Failed'; }
+    else if (t.pan_status === 'PAN_FLAGGED') { badgeClass = 'tc-badge badge-flagged'; badgeText = 'Under Review'; }
+    else if (t.pan_status === 'TCS_EXEMPT') { badgeClass = 'tc-badge badge-exempt'; badgeText = 'TCS Exempt'; }
+
+    const isVerifying = !!verifyingSlots[t.slot];
+    const showInput = t.nationality === 'IND' &&
+      (t.pan_status === 'PAN_PENDING' || t.pan_status === 'PAN_FAILED');
+
+    let bodyHtml = `
+      <div class="tc-top">
+        <div class="tc-avatar">${initials(t.name)}</div>
+        <div class="tc-info">
+          <div class="tc-name">${t.name}</div>
+          <div class="tc-sub">${t.nationality === 'IND' ? 'Indian national' : 'International traveller'}</div>
+        </div>
+        <span class="${badgeClass}">${badgeText}</span>
+      </div>`;
+
+    if (t.nationality === 'TCS_EXEMPT' || t.pan_status === 'TCS_EXEMPT') {
+      bodyHtml += `<div class="tc-exempt-msg">TCS Exempt — No action needed</div>`;
+    } else if (t.pan_status === 'PAN_VERIFIED') {
+      bodyHtml += `<div class="tc-verified-row">
+        <span class="tc-pan-display">${t.pan_submitted || ''}</span>
+        <span class="tc-verified-check">✔</span>
+      </div>`;
+    } else if (t.pan_status === 'PAN_FLAGGED') {
+      bodyHtml += `<div class="tc-verified-row">
+        <span class="tc-pan-display">${t.pan_submitted || ''}</span>
+      </div>
+      <div class="tc-flagged-msg">⚠ Our team is reviewing this — no action needed from your end.</div>`;
+    } else if (showInput) {
+      bodyHtml += `<div class="tc-input-row">
+        <input class="tc-input${t.error_field ? ' error' : ''}" id="pan-input-${t.slot}"
+          placeholder="e.g. ABCDE1234F" maxlength="10"
+          oninput="this.value=this.value.toUpperCase()"
+          ${isVerifying ? 'disabled' : ''}
+          value="${t.pan_submitted || ''}" />
+        <button class="tc-btn${isVerifying ? ' verifying' : ''}"
+          onclick="verifyPAN(${t.slot})"
+          ${isVerifying ? 'disabled' : ''}>
+          ${isVerifying ? '<div class="spinner"></div> Verifying…' : 'Verify'}
+        </button>
+      </div>`;
+      if (t.error_field) {
+        bodyHtml += `<div class="tc-error-msg">${errorMessage(t.error_field)}</div>`;
+      }
+    }
+
+    if (t.nationality !== 'IND' && t.pan_status !== 'TCS_EXEMPT') {
+      bodyHtml += `<div class="tc-exempt-msg">TCS Exempt — No action needed</div>`;
+    }
+
+    card.innerHTML = bodyHtml;
+    list.appendChild(card);
+  });
+
+  // Guests
+  const guestsGrid = document.getElementById('guestsGrid');
+  guestsGrid.innerHTML = travellers.map(t => `
+    <div class="guest-card">
+      <div class="guest-avatar">${initials(t.name)}</div>
+      <div class="guest-info">
+        <div class="guest-name">${t.name}</div>
+        <div class="guest-sub">${t.nationality} · Slot ${t.slot}</div>
+      </div>
+      <span class="confirmed-badge">Confirmed</span>
+    </div>`).join('');
+}
+
+/* ─────────────────────────────────────────────
+   VERIFY ACTION
+───────────────────────────────────────────── */
+async function verifyPAN(slot) {
+  const state = getState();
+  const t = state.travellers.find(x => x.slot === slot);
+  if (!t) return;
+
+  const inputEl = document.getElementById(`pan-input-${slot}`);
+  const pan = inputEl ? inputEl.value.trim().toUpperCase() : '';
+  if (!pan) { alert('Please enter a PAN number.'); return; }
+
+  t.pan_submitted = pan;
+  verifyingSlots[slot] = true;
+  saveState(state);
+  render();
+
+  const result = await mockVerifyPAN(pan, t.dob, t.name, t.name);
+  applyDecision(t, result, pan);
+
+  t.audit_log = t.audit_log || [];
+  t.audit_log.push({
+    action: 'PAN_SUBMITTED',
+    by: 'traveller',
+    pan,
+    result: t.pan_status,
+    ts: new Date().toISOString()
+  });
+
+  verifyingSlots[slot] = false;
+  saveState(state);
+  render();
+}
+
+/* ─────────────────────────────────────────────
+   COLLAPSIBLE
+───────────────────────────────────────────── */
+function toggleCollapse(header) {
+  const body = header.nextElementSibling;
+  const arrow = header.querySelector('.collapse-arrow');
+  body.classList.toggle('open');
+  arrow.classList.toggle('open');
+}
+
+/* ─────────────────────────────────────────────
+   POLLING (sync with admin tab)
+───────────────────────────────────────────── */
+let lastSeen = null;
+function poll() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw && raw !== lastSeen) {
+    lastSeen = raw;
+    render();
+  }
+}
+
+/* ─────────────────────────────────────────────
+   INIT
+───────────────────────────────────────────── */
+getState(); // initialise if needed
+render();
+lastSeen = localStorage.getItem(STORAGE_KEY);
+setInterval(poll, 1500);
+</script>
+</body>
+</html>

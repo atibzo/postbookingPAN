@@ -1,0 +1,922 @@
+<!--
+  TCS Compliance MVP — admin_pan.html (Admin booking detail panel)
+  localStorage key: tcs_booking_W2VGW722
+
+  TEST PANs:
+    ABCDE1234F  → Clean success (PAN + DOB + name all match)
+    FAILOB1234Z → DOB mismatch failure
+    FLAGNAME34Z → Name mismatch → fuzzy score determines VERIFIED or FLAGGED
+    BADFORMAT   → Invalid format error
+-->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin — Booking H05V97WF</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Rubik', sans-serif; background: #111111; color: #e0e0e0; min-height: 100vh; display: flex; flex-direction: column; }
+
+    /* ── Slack notification banner ── */
+    .slack-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 9999; background: #1a1d21; border-bottom: 2px solid #CAFF00; padding: 12px 24px; display: flex; align-items: center; gap: 12px; transform: translateY(-100%); transition: transform 0.35s ease; }
+    .slack-banner.show { transform: translateY(0); }
+    .slack-icon { font-size: 20px; }
+    .slack-text { font-size: 13px; color: #e0e0e0; flex: 1; }
+    .slack-text strong { color: #CAFF00; }
+    .slack-close { background: none; border: none; color: #888; cursor: pointer; font-size: 18px; padding: 0 4px; }
+
+    /* ── Layout ── */
+    .layout { display: flex; flex: 1; padding-top: 0; }
+
+    /* ── Sidebar ── */
+    .sidebar { width: 220px; background: #181818; border-right: 1px solid #2a2a2a; display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; left: 0; overflow-y: auto; }
+    .sidebar-logo { padding: 20px 18px 16px; border-bottom: 1px solid #2a2a2a; }
+    .sidebar-logo .logo-text { font-size: 16px; font-weight: 700; color: #CAFF00; letter-spacing: -0.3px; }
+    .sidebar-logo .logo-sub { font-size: 11px; color: #555; margin-top: 2px; }
+    .nav-section { padding: 16px 0 8px; }
+    .nav-label { font-size: 10px; color: #555; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; padding: 0 18px 8px; }
+    .nav-item { padding: 9px 18px; font-size: 13px; color: #888; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: background 0.15s, color 0.15s; border-radius: 0; }
+    .nav-item:hover { background: #222; color: #ccc; }
+    .nav-item.active { background: #222; color: #CAFF00; font-weight: 600; }
+    .nav-item .nav-dot { width: 6px; height: 6px; border-radius: 50%; background: #CAFF00; }
+
+    /* ── Main content ── */
+    .main { margin-left: 220px; flex: 1; display: flex; flex-direction: column; }
+
+    /* ── Top bar ── */
+    .topbar { background: #181818; border-bottom: 1px solid #2a2a2a; padding: 14px 24px; display: flex; align-items: center; gap: 16px; }
+    .topbar-close { background: #2a2a2a; border: none; color: #888; width: 28px; height: 28px; border-radius: 6px; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .topbar-title { flex: 1; }
+    .topbar-name { font-size: 15px; font-weight: 600; color: #e0e0e0; }
+    .topbar-bid { font-size: 12px; color: #666; margin-top: 1px; }
+    .topbar-bid span { font-family: 'Courier New', monospace; color: #CAFF00; font-size: 13px; }
+    .status-pill { font-size: 11px; font-weight: 700; padding: 4px 12px; border-radius: 20px; letter-spacing: 0.5px; }
+    .pill-requested { background: #2a2200; color: #f59e0b; border: 1px solid #4a3a00; }
+    .pill-confirmed { background: #0a2a0a; color: #4ade80; border: 1px solid #1a4a1a; }
+    .btn { height: 34px; padding: 0 16px; border-radius: 8px; border: none; font-family: 'Rubik', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; display: inline-flex; align-items: center; gap: 6px; }
+    .btn-accent { background: #CAFF00; color: #111; }
+    .btn-accent:hover { opacity: 0.9; }
+    .btn-accent:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn-danger { background: #7f1d1d; color: #fca5a5; }
+    .btn-danger:hover { background: #991b1b; }
+    .btn-ghost { background: #2a2a2a; color: #aaa; }
+    .btn-ghost:hover { background: #333; color: #ddd; }
+
+    /* ── Content area ── */
+    .content-area { display: flex; flex: 1; }
+
+    /* ── Financial sidebar ── */
+    .fin-sidebar { width: 220px; background: #161616; border-right: 1px solid #222; padding: 20px 16px; flex-shrink: 0; }
+    .fin-title { font-size: 11px; color: #555; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 14px; }
+    .fin-row { padding: 9px 0; border-bottom: 1px solid #222; }
+    .fin-row:last-child { border-bottom: none; }
+    .fin-row label { font-size: 11px; color: #666; display: block; margin-bottom: 2px; }
+    .fin-row span { font-size: 14px; font-weight: 600; color: #ddd; }
+    .fin-row.highlight { background: #1a1500; margin: 0 -16px; padding: 9px 16px; border-left: 3px solid #f59e0b; }
+    .fin-row.highlight label { color: #f59e0b; }
+    .fin-row.highlight span { color: #fbbf24; }
+
+    /* ── Right panel ── */
+    .right-panel { flex: 1; overflow-y: auto; }
+
+    /* ── Meta bar ── */
+    .meta-bar { background: #181818; border-bottom: 1px solid #222; padding: 14px 24px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+    .meta-item { display: flex; flex-direction: column; gap: 2px; }
+    .meta-item label { font-size: 10px; color: #555; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+    .meta-item span { font-size: 13px; font-weight: 500; color: #ccc; }
+    .meta-item span.amber { color: #f59e0b; font-weight: 700; }
+    .meta-actions { margin-left: auto; display: flex; gap: 8px; }
+
+    /* ── Tabs ── */
+    .tabs { background: #181818; border-bottom: 1px solid #222; padding: 0 24px; display: flex; gap: 0; }
+    .tab { padding: 14px 18px; font-size: 13px; font-weight: 500; color: #666; cursor: pointer; border-bottom: 2px solid transparent; transition: color 0.2s, border-color 0.2s; }
+    .tab.active { color: #CAFF00; border-bottom-color: #CAFF00; }
+    .tab:hover:not(.active) { color: #aaa; }
+
+    /* ── Panel body ── */
+    .panel-body { padding: 24px; }
+
+    /* ── Dashboard cards ── */
+    .dash-cards { display: flex; gap: 12px; margin-bottom: 20px; }
+    .dash-card { flex: 1; background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 10px; padding: 14px 16px; }
+    .dash-card label { font-size: 11px; color: #555; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px; }
+    .dash-card span { font-size: 24px; font-weight: 700; color: #e0e0e0; }
+
+    /* ── TCS compliance banner ── */
+    .tcs-banner { border-radius: 10px; padding: 14px 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 12px; }
+    .tcs-banner.pending { background: #1a1200; border: 1px solid #4a3600; }
+    .tcs-banner.clear { background: #0a1a0a; border: 1px solid #1a4a1a; }
+    .tcs-banner-icon { font-size: 20px; }
+    .tcs-banner-text { flex: 1; }
+    .tcs-banner-title { font-size: 13px; font-weight: 600; }
+    .tcs-banner.pending .tcs-banner-title { color: #f59e0b; }
+    .tcs-banner.clear .tcs-banner-title { color: #4ade80; }
+    .tcs-banner-sub { font-size: 12px; color: #888; margin-top: 2px; }
+
+    /* ── Booking owner card ── */
+    .owner-card { background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 10px; padding: 14px 16px; margin-bottom: 20px; display: flex; align-items: center; gap: 12px; }
+    .owner-avatar { width: 38px; height: 38px; border-radius: 50%; background: linear-gradient(135deg, #CAFF00, #a8cc00); color: #111; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .owner-info { flex: 1; }
+    .owner-name { font-size: 14px; font-weight: 600; color: #e0e0e0; }
+    .owner-sub { font-size: 12px; color: #666; }
+    .owner-badge { font-size: 11px; font-weight: 600; background: #1a2a1a; color: #4ade80; padding: 3px 10px; border-radius: 20px; }
+
+    /* ── Table ── */
+    .table-wrap { background: #1e1e1e; border: 1px solid #2a2a2a; border-radius: 10px; overflow: hidden; }
+    .table-header { padding: 12px 16px; border-bottom: 1px solid #2a2a2a; display: flex; align-items: center; gap: 8px; }
+    .table-header-title { font-size: 13px; font-weight: 600; color: #ccc; }
+    table { width: 100%; border-collapse: collapse; }
+    thead tr { background: #222; }
+    th { padding: 10px 14px; text-align: left; font-size: 11px; color: #555; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; white-space: nowrap; }
+    tbody tr { border-bottom: 1px solid #252525; cursor: pointer; transition: background 0.15s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: #252525; }
+    tbody tr.expanded { background: #252525; }
+    td { padding: 12px 14px; font-size: 13px; color: #ccc; vertical-align: middle; }
+    td .slot-num { width: 24px; height: 24px; border-radius: 50%; background: #2a2a2a; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #888; }
+
+    /* PAN status badges in table */
+    .tbl-badge { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; display: inline-block; }
+    .tbl-pending  { background: #2a1d00; color: #f59e0b; }
+    .tbl-verified { background: #0a2a0a; color: #4ade80; }
+    .tbl-failed   { background: #2a0a0a; color: #f87171; }
+    .tbl-flagged  { background: #2a1d00; color: #fbbf24; }
+    .tbl-exempt   { background: #1e1e1e; color: #555; }
+
+    /* ── Edit panel (inline expand) ── */
+    .edit-panel-row td { padding: 0; }
+    .edit-panel { background: #1a1a1a; border-top: 1px solid #333; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+    .edit-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    .edit-field label { font-size: 11px; color: #666; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 5px; }
+    .edit-input { width: 100%; height: 36px; background: #111; border: 1.5px solid #333; border-radius: 6px; padding: 0 10px; font-family: 'Rubik', sans-serif; font-size: 13px; color: #e0e0e0; outline: none; transition: border-color 0.2s; }
+    .edit-input:focus { border-color: #CAFF00; }
+    .edit-input.pan-input { text-transform: uppercase; letter-spacing: 1.5px; font-family: 'Courier New', monospace; font-size: 14px; font-weight: 600; }
+    .edit-input.pan-input::placeholder { letter-spacing: 0; font-family: 'Rubik', sans-serif; font-size: 13px; font-weight: 400; }
+    .edit-input.error { border-color: #f87171; }
+    .comment-field { width: 100%; height: 60px; background: #111; border: 1.5px solid #333; border-radius: 6px; padding: 8px 10px; font-family: 'Rubik', sans-serif; font-size: 13px; color: #e0e0e0; outline: none; resize: vertical; transition: border-color 0.2s; }
+    .comment-field:focus { border-color: #CAFF00; }
+    .edit-actions { display: flex; gap: 8px; }
+    .edit-error { font-size: 12px; color: #f87171; font-weight: 500; }
+    .edit-spinner { width: 14px; height: 14px; border: 2px solid rgba(17,17,17,0.3); border-top-color: #111; border-radius: 50%; animation: spin 0.7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Audit log ── */
+    .audit-section { margin-top: 4px; }
+    .audit-title { font-size: 11px; color: #555; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+    .audit-empty { font-size: 12px; color: #444; font-style: italic; }
+    .audit-timeline { display: flex; flex-direction: column; gap: 8px; }
+    .audit-item { display: flex; gap: 10px; align-items: flex-start; }
+    .audit-dot { width: 8px; height: 8px; border-radius: 50%; background: #CAFF00; margin-top: 4px; flex-shrink: 0; }
+    .audit-item-text { font-size: 12px; color: #888; line-height: 1.5; }
+    .audit-item-text strong { color: #ccc; }
+    .audit-item-text .audit-ts { color: #555; font-size: 11px; margin-left: 6px; }
+
+    /* ── Modals ── */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 1000; display: none; align-items: center; justify-content: center; padding: 20px; }
+    .modal-overlay.show { display: flex; }
+    .modal { background: #1e1e1e; border: 1px solid #333; border-radius: 14px; width: 100%; max-width: 500px; overflow: hidden; }
+    .modal-header { padding: 18px 20px; border-bottom: 1px solid #2a2a2a; display: flex; align-items: center; gap: 10px; }
+    .modal-title { font-size: 16px; font-weight: 600; }
+    .modal-body { padding: 20px; }
+    .modal-footer { padding: 16px 20px; border-top: 1px solid #2a2a2a; display: flex; gap: 8px; justify-content: flex-end; }
+
+    /* Compliance gate modal */
+    .gate-header { background: #1a1200; }
+    .gate-title { color: #f59e0b; }
+    .flagged-traveller { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #2a2a2a; }
+    .flagged-traveller:last-child { border-bottom: none; }
+    .ft-name { font-size: 14px; font-weight: 600; color: #e0e0e0; }
+    .ft-issue { font-size: 12px; color: #888; margin-top: 2px; }
+    .ft-tcs { font-size: 13px; font-weight: 600; color: #f59e0b; }
+    .warning-box { background: #1a1200; border: 1px solid #4a3600; border-radius: 8px; padding: 12px; margin-top: 14px; }
+    .warning-box p { font-size: 13px; color: #d97706; line-height: 1.6; }
+
+    /* Override modal */
+    .override-header { background: #2a0a0a; }
+    .override-title { color: #f87171; }
+    .risk-list { list-style: none; display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+    .risk-item { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: #ccc; }
+    .risk-bullet { color: #f87171; font-size: 14px; margin-top: 1px; flex-shrink: 0; }
+    .override-select { width: 100%; height: 36px; background: #111; border: 1.5px solid #333; border-radius: 6px; padding: 0 10px; font-family: 'Rubik', sans-serif; font-size: 13px; color: #e0e0e0; outline: none; margin-top: 12px; }
+    .override-select:focus { border-color: #f87171; }
+    .override-notes { width: 100%; height: 60px; background: #111; border: 1.5px solid #333; border-radius: 6px; padding: 8px 10px; font-family: 'Rubik', sans-serif; font-size: 13px; color: #e0e0e0; outline: none; resize: vertical; margin-top: 8px; }
+    .override-notes:focus { border-color: #f87171; }
+    .override-label { font-size: 11px; color: #666; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 12px; display: block; }
+    .btn-override { background: #7f1d1d; color: #fca5a5; border: 1px solid #991b1b; font-size: 12px; height: 38px; padding: 0 14px; }
+    .btn-override:hover { background: #991b1b; }
+
+    select option { background: #1e1e1e; }
+  </style>
+</head>
+<body>
+
+<!-- SLACK BANNER -->
+<div class="slack-banner" id="slackBanner">
+  <span class="slack-icon">#</span>
+  <span class="slack-text" id="slackText"></span>
+  <button class="slack-close" onclick="dismissSlack()">×</button>
+</div>
+
+<!-- LAYOUT -->
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-logo">
+      <div class="logo-text">Zostel Admin</div>
+      <div class="logo-sub">Operations Panel</div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Operations</div>
+      <div class="nav-item">📊 Dashboard</div>
+      <div class="nav-item">📦 All Bookings</div>
+      <div class="nav-item active"><span class="nav-dot"></span> Zo Trips</div>
+      <div class="nav-item">🏠 Hostels</div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Finance</div>
+      <div class="nav-item">💳 Payments</div>
+      <div class="nav-item">📄 TCS Reports</div>
+      <div class="nav-item">🔁 Refunds</div>
+    </div>
+    <div class="nav-section">
+      <div class="nav-label">Settings</div>
+      <div class="nav-item">⚙ Config</div>
+      <div class="nav-item">👥 Team</div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- TOP BAR -->
+    <div class="topbar">
+      <button class="topbar-close">✕</button>
+      <div class="topbar-title">
+        <div class="topbar-name">Mrunal Pankaj Gawade</div>
+        <div class="topbar-bid">Booking ID: <span>H05V97WF</span></div>
+      </div>
+      <span class="status-pill pill-requested" id="bookingStatusPill">REQUESTED</span>
+      <button class="btn btn-accent" id="approveBtn" onclick="handleApprove()">Approve</button>
+      <button class="btn btn-danger">Cancel Trip</button>
+    </div>
+
+    <!-- CONTENT AREA -->
+    <div class="content-area">
+
+      <!-- FINANCIAL SIDEBAR -->
+      <div class="fin-sidebar">
+        <div class="fin-title">Financial Summary</div>
+        <div class="fin-row"><label>Total Amount</label><span>₹77,642</span></div>
+        <div class="fin-row"><label>Paid Amount</label><span>₹77,642</span></div>
+        <div class="fin-row highlight"><label>TCS Collected</label><span id="tcsAmount">₹2,657</span></div>
+        <div class="fin-row"><label>Refund</label><span>₹0</span></div>
+        <div class="fin-row"><label>Revenue</label><span>₹74,985</span></div>
+        <div class="fin-row"><label>Booking Source</label><span>Web</span></div>
+      </div>
+
+      <!-- RIGHT PANEL -->
+      <div class="right-panel">
+
+        <!-- META BAR -->
+        <div class="meta-bar">
+          <div class="meta-item"><label>Booked On</label><span>8 May 2026</span></div>
+          <div class="meta-item"><label>Guests</label><span>3</span></div>
+          <div class="meta-item"><label>Trip Duration</label><span>7 Nights</span></div>
+          <div class="meta-item"><label>Departure</label><span class="amber">In 9 days</span></div>
+          <div class="meta-actions">
+            <button class="btn btn-ghost">↑ Upgrade Trip</button>
+            <button class="btn btn-ghost">✎ Modify Booking</button>
+          </div>
+        </div>
+
+        <!-- TABS -->
+        <div class="tabs">
+          <div class="tab">Trip Details</div>
+          <div class="tab active">Guest Info</div>
+          <div class="tab">Payment Info</div>
+        </div>
+
+        <!-- PANEL BODY -->
+        <div class="panel-body">
+
+          <!-- DASHBOARD CARDS -->
+          <div class="dash-cards">
+            <div class="dash-card"><label>Total Slots</label><span>3</span></div>
+            <div class="dash-card"><label>Added Guests</label><span>3</span></div>
+            <div class="dash-card"><label>Cancelled</label><span>0</span></div>
+          </div>
+
+          <!-- TCS BANNER -->
+          <div class="tcs-banner pending" id="tcsBanner">
+            <span class="tcs-banner-icon">⚠</span>
+            <div class="tcs-banner-text">
+              <div class="tcs-banner-title" id="tcsBannerTitle">TCS Compliance Pending</div>
+              <div class="tcs-banner-sub" id="tcsBannerSub">PAN not submitted for all Indian travellers. Approval may be blocked.</div>
+            </div>
+          </div>
+
+          <!-- BOOKING OWNER -->
+          <div class="owner-card">
+            <div class="owner-avatar">MG</div>
+            <div class="owner-info">
+              <div class="owner-name">Mrunal Pankaj Gawade</div>
+              <div class="owner-sub">mrunal.gawade@email.com · +91 9876543210</div>
+            </div>
+            <span class="owner-badge">Booking Owner</span>
+          </div>
+
+          <!-- PARTICIPANTS TABLE -->
+          <div class="table-wrap">
+            <div class="table-header">
+              <span class="table-header-title">Trip Participants</span>
+            </div>
+            <table id="participantsTable">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Name</th>
+                  <th>Status</th>
+                  <th>PAN Status</th>
+                  <th>Country</th>
+                  <th>Age</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="participantsTbody"></tbody>
+            </table>
+          </div>
+
+        </div><!-- /panel-body -->
+      </div><!-- /right-panel -->
+    </div><!-- /content-area -->
+  </div><!-- /main -->
+</div><!-- /layout -->
+
+<!-- ── COMPLIANCE GATE MODAL ── -->
+<div class="modal-overlay" id="gateModal">
+  <div class="modal">
+    <div class="modal-header gate-header">
+      <span style="font-size:20px;">⚠</span>
+      <div class="modal-title gate-title">PAN Compliance Gate</div>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:13px;color:#888;margin-bottom:14px;">The following travellers have outstanding PAN compliance issues:</p>
+      <div id="gateList"></div>
+      <div class="warning-box">
+        <p><strong>What happens if you approve now?</strong><br/>
+        TCS will be filed at the maximum applicable rate (20%) for travellers without verified PAN, instead of their correct slab rate. This creates a differential liability of <strong>₹197.99</strong> per traveller that cannot be automatically reconciled in Form 26AS.</p>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('gateModal')">Go Back</button>
+      <button class="btn btn-danger" onclick="approveWithOutstanding()">Approve with outstanding PAN</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── OVERRIDE MODAL ── -->
+<div class="modal-overlay" id="overrideModal">
+  <div class="modal">
+    <div class="modal-header override-header">
+      <span style="font-size:20px;">🚨</span>
+      <div class="modal-title override-title">Approving Without PAN — Financial Risk</div>
+    </div>
+    <div class="modal-body">
+      <ul class="risk-list">
+        <li class="risk-item"><span class="risk-bullet">▸</span>TCS rate differential of <strong>₹197.99</strong> per unverified traveller will be filed at 20% instead of applicable slab rate.</li>
+        <li class="risk-item"><span class="risk-bullet">▸</span>Unattributed TCS filing risk — traveller cannot claim credit in Form 26AS without verified PAN linkage.</li>
+        <li class="risk-item"><span class="risk-bullet">▸</span>A Slack notification will be sent to <strong>#ops-tcs</strong> with your name and the override reason.</li>
+      </ul>
+      <span class="override-label">Override Reason</span>
+      <select class="override-select" id="overrideReason">
+        <option value="">Select a reason…</option>
+        <option value="traveller_consent">Traveller has given verbal consent — PAN to follow</option>
+        <option value="departure_imminent">Departure is imminent — no time to collect</option>
+        <option value="minor_amount">TCS amount is below ₹500 — negligible risk</option>
+        <option value="management_override">Management override — risk accepted</option>
+      </select>
+      <span class="override-label" style="margin-top:8px;">Notes (optional)</span>
+      <textarea class="override-notes" id="overrideNotes" placeholder="Add any additional context…"></textarea>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost" onclick="closeModal('overrideModal')">Cancel</button>
+      <button class="btn btn-override" onclick="confirmOverride()">I understand the risks — approve anyway</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ─────────────────────────────────────────────
+   STORAGE KEY & INITIAL STATE
+───────────────────────────────────────────── */
+const STORAGE_KEY = 'tcs_booking_W2VGW722';
+
+const INITIAL_STATE = {
+  booking_id: 'W2VGW722',
+  trip: 'Experience Bali',
+  departure: '17 May 2026',
+  travellers: [
+    {
+      slot: 1, name: 'Atib Ahmed', dob: '12/01/1990', nationality: 'IND',
+      is_minor: false, pan_status: 'PAN_PENDING', pan_submitted: null,
+      fuzzy_score: null, error_field: null, audit_log: []
+    },
+    {
+      slot: 2, name: 'Rahul Kumar', dob: '05/06/1995', nationality: 'IND',
+      is_minor: false, pan_status: 'PAN_PENDING', pan_submitted: null,
+      fuzzy_score: null, error_field: null, audit_log: []
+    },
+    {
+      slot: 3, name: 'Sofia Martins', nationality: 'PRT',
+      is_minor: false, pan_status: 'TCS_EXEMPT', audit_log: []
+    }
+  ]
+};
+
+function loadState() {
+  try { const r = localStorage.getItem(STORAGE_KEY); if (r) return JSON.parse(r); } catch(e) {}
+  return null;
+}
+function saveState(s) { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); }
+function getState() {
+  let s = loadState();
+  if (!s) { s = JSON.parse(JSON.stringify(INITIAL_STATE)); saveState(s); }
+  return s;
+}
+
+/* ─────────────────────────────────────────────
+   FUZZY MATCHING
+───────────────────────────────────────────── */
+function normaliseName(name) {
+  if (!name) return '';
+  const titles = /\b(mr|mrs|ms|dr|prof|shri|smt)\.?\b/gi;
+  return name.toLowerCase().trim().replace(titles,'').replace(/[^a-z0-9\s-]/g,'').replace(/\s+/g,' ').trim();
+}
+
+function tokenSubsetMatch(a, b) {
+  const ta = normaliseName(a).split(' ').filter(Boolean);
+  const tb = normaliseName(b).split(' ').filter(Boolean);
+  const shorter = ta.length <= tb.length ? ta : tb;
+  const longer  = ta.length <= tb.length ? tb : ta;
+  return shorter.every(tok => longer.includes(tok));
+}
+
+function jaroWinkler(s1, s2) {
+  s1 = normaliseName(s1); s2 = normaliseName(s2);
+  if (s1 === s2) return 1;
+  const len1 = s1.length, len2 = s2.length;
+  if (!len1 || !len2) return 0;
+  const matchDist = Math.floor(Math.max(len1, len2) / 2) - 1;
+  const s1m = new Array(len1).fill(false), s2m = new Array(len2).fill(false);
+  let matches = 0, trans = 0;
+  for (let i = 0; i < len1; i++) {
+    const start = Math.max(0, i - matchDist), end = Math.min(i + matchDist + 1, len2);
+    for (let j = start; j < end; j++) {
+      if (s2m[j] || s1[i] !== s2[j]) continue;
+      s1m[i] = s2m[j] = true; matches++; break;
+    }
+  }
+  if (!matches) return 0;
+  let k = 0;
+  for (let i = 0; i < len1; i++) {
+    if (!s1m[i]) continue;
+    while (!s2m[k]) k++;
+    if (s1[i] !== s2[k]) trans++;
+    k++;
+  }
+  const jaro = (matches/len1 + matches/len2 + (matches - trans/2)/matches) / 3;
+  let prefixLen = 0;
+  for (let i = 0; i < Math.min(4, Math.min(len1, len2)); i++) {
+    if (s1[i] === s2[i]) prefixLen++; else break;
+  }
+  return jaro + prefixLen * 0.1 * (1 - jaro);
+}
+
+function soundexCode(name) {
+  name = normaliseName(name).replace(/\s.*/, '');
+  if (!name) return '';
+  const map = {b:1,f:1,p:1,v:1,c:2,g:2,j:2,k:2,q:2,s:2,x:2,z:2,d:3,t:3,l:4,m:5,n:5,r:6};
+  const first = name[0].toUpperCase();
+  let code = first, prev = map[name[0].toLowerCase()] || 0;
+  for (let i = 1; i < name.length && code.length < 4; i++) {
+    const c = map[name[i].toLowerCase()];
+    if (c && c !== prev) code += c;
+    prev = c || 0;
+  }
+  return code.padEnd(4, '0');
+}
+
+function fuzzyScore(namePlatform, namePAN) {
+  const n1 = normaliseName(namePlatform), n2 = normaliseName(namePAN);
+  if (n1 === n2) return { score: 100, category: 'high' };
+  if (tokenSubsetMatch(n1, n2)) return { score: 90, category: 'high' };
+  const jw = jaroWinkler(n1, n2);
+  const jwScore = Math.round(jw * 100);
+  const sdx = soundexCode(n1) === soundexCode(n2) ? 10 : 0;
+  const combined = Math.min(100, jwScore + sdx);
+  const category = combined >= 85 ? 'high' : combined >= 60 ? 'medium' : 'low';
+  return { score: combined, category };
+}
+
+/* ─────────────────────────────────────────────
+   MOCK API
+───────────────────────────────────────────── */
+function mockVerifyPAN(pan, dob, name, platformName) {
+  return new Promise(resolve => {
+    setTimeout(() => {
+      const valid = /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(pan);
+      if (!valid) { resolve({ pan: 'N', dob: 'N', name: 'N', error: 'INVALID_PAN' }); return; }
+      if (pan === 'FAILOB1234Z') { resolve({ pan: 'Y', dob: 'N', name: 'Y' }); return; }
+      if (pan === 'FLAGNAME34Z') { resolve({ pan: 'Y', dob: 'Y', name: 'N' }); return; }
+      resolve({ pan: 'Y', dob: 'Y', name: 'Y' });
+    }, 1500);
+  });
+}
+
+/* ─────────────────────────────────────────────
+   DECISION ENGINE
+───────────────────────────────────────────── */
+function applyDecision(traveller, result, panInput) {
+  const { pan, dob, name: nameMatch } = result;
+  if (pan === 'N') {
+    traveller.pan_status = 'PAN_FAILED';
+    traveller.error_field = result.error === 'INVALID_PAN' ? 'format' : 'pan';
+  } else if (dob === 'N') {
+    traveller.pan_status = 'PAN_FAILED';
+    traveller.error_field = 'dob';
+  } else if (pan === 'Y' && dob === 'Y' && nameMatch === 'Y') {
+    traveller.pan_status = 'PAN_VERIFIED';
+    traveller.error_field = null;
+  } else if (pan === 'Y' && dob === 'Y' && nameMatch === 'N') {
+    // Simulate a name mismatch scenario with a fixed score
+    const score = 72;
+    traveller.fuzzy_score = score;
+    traveller.pan_status = score >= 85 ? 'PAN_VERIFIED' : 'PAN_FLAGGED';
+    traveller.error_field = null;
+  }
+}
+
+/* ─────────────────────────────────────────────
+   SLACK NOTIFICATION
+───────────────────────────────────────────── */
+let slackTimer = null;
+function showSlack(message) {
+  const banner = document.getElementById('slackBanner');
+  document.getElementById('slackText').innerHTML = message;
+  banner.classList.add('show');
+  if (slackTimer) clearTimeout(slackTimer);
+  slackTimer = setTimeout(() => banner.classList.remove('show'), 4000);
+}
+function dismissSlack() {
+  document.getElementById('slackBanner').classList.remove('show');
+}
+
+/* ─────────────────────────────────────────────
+   MODALS
+───────────────────────────────────────────── */
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) { document.getElementById(id).classList.remove('show'); }
+
+/* ─────────────────────────────────────────────
+   STATE HELPERS
+───────────────────────────────────────────── */
+function initials(name) {
+  return name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
+}
+
+function panStatusLabel(status) {
+  switch(status) {
+    case 'PAN_PENDING':  return ['Pending',    'tbl-pending'];
+    case 'PAN_VERIFIED': return ['Verified ✓', 'tbl-verified'];
+    case 'PAN_FAILED':   return ['Failed',      'tbl-failed'];
+    case 'PAN_FLAGGED':  return ['Flagged ⚠',   'tbl-flagged'];
+    case 'TCS_EXEMPT':   return ['Exempt',      'tbl-exempt'];
+    default:             return [status,        'tbl-pending'];
+  }
+}
+
+function errorMessage(ef) {
+  if (ef === 'format') return 'Invalid PAN format.';
+  if (ef === 'pan') return 'PAN could not be verified.';
+  if (ef === 'dob') return 'Date of birth mismatch.';
+  return 'Verification failed.';
+}
+
+function fmtTs(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleString('en-IN', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+
+/* ─────────────────────────────────────────────
+   EXPANDED ROW STATE
+───────────────────────────────────────────── */
+let expandedSlot = null;
+let adminVerifying = {}; // slot -> bool
+
+function toggleRow(slot) {
+  expandedSlot = expandedSlot === slot ? null : slot;
+  render();
+}
+
+/* ─────────────────────────────────────────────
+   RENDER
+───────────────────────────────────────────── */
+function render() {
+  const state = getState();
+  const travellers = state.travellers;
+  const indian = travellers.filter(t => t.nationality === 'IND');
+  const allClear = indian.every(t => t.pan_status === 'PAN_VERIFIED' || t.pan_status === 'TCS_EXEMPT');
+  const pendingCount = indian.filter(t => t.pan_status === 'PAN_PENDING' || t.pan_status === 'PAN_FAILED').length;
+
+  // TCS banner
+  const banner = document.getElementById('tcsBanner');
+  const bannerTitle = document.getElementById('tcsBannerTitle');
+  const bannerSub = document.getElementById('tcsBannerSub');
+  if (allClear) {
+    banner.className = 'tcs-banner clear';
+    banner.querySelector('.tcs-banner-icon').textContent = '✓';
+    bannerTitle.textContent = 'TCS Compliance Clear';
+    bannerSub.textContent = 'All Indian travellers have verified PAN. Safe to approve.';
+  } else {
+    banner.className = 'tcs-banner pending';
+    banner.querySelector('.tcs-banner-icon').textContent = '⚠';
+    bannerTitle.textContent = 'TCS Compliance Pending';
+    bannerSub.textContent = `${pendingCount} traveller${pendingCount > 1 ? 's' : ''} pending PAN verification.`;
+  }
+
+  // Build table
+  const tbody = document.getElementById('participantsTbody');
+  tbody.innerHTML = '';
+
+  travellers.forEach(t => {
+    const [label, cls] = panStatusLabel(t.pan_status);
+    const isExpanded = expandedSlot === t.slot;
+    const isVerifying = !!adminVerifying[t.slot];
+    const canExpand = t.pan_status !== 'TCS_EXEMPT';
+
+    // Main row
+    const tr = document.createElement('tr');
+    tr.className = isExpanded ? 'expanded' : '';
+    if (canExpand) tr.onclick = () => toggleRow(t.slot);
+    tr.innerHTML = `
+      <td><span class="slot-num">${t.slot}</span></td>
+      <td><strong style="color:#e0e0e0">${t.name}</strong></td>
+      <td><span class="tbl-badge tbl-verified">Confirmed</span></td>
+      <td><span class="tbl-badge ${cls}">${label}</span></td>
+      <td>${t.nationality}</td>
+      <td>${t.dob ? calcAge(t.dob) : '—'}</td>
+      <td onclick="event.stopPropagation()">
+        ${canExpand ? `<button class="btn btn-ghost" style="height:28px;padding:0 10px;font-size:12px;" onclick="toggleRow(${t.slot})">${isExpanded ? 'Close' : 'Edit'}</button>` : '<span style="color:#444;font-size:12px">Exempt</span>'}
+      </td>`;
+    tbody.appendChild(tr);
+
+    // Edit panel row (expanded)
+    if (isExpanded && canExpand) {
+      const editTr = document.createElement('tr');
+      editTr.className = 'edit-panel-row';
+      editTr.innerHTML = `<td colspan="7">${buildEditPanel(t, isVerifying)}</td>`;
+      tbody.appendChild(editTr);
+    }
+  });
+}
+
+function calcAge(dob) {
+  // dob format DD/MM/YYYY
+  const parts = dob.split('/');
+  if (parts.length < 3) return '—';
+  const d = new Date(parseInt(parts[2]), parseInt(parts[1])-1, parseInt(parts[0]));
+  const now = new Date();
+  let age = now.getFullYear() - d.getFullYear();
+  const m = now.getMonth() - d.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
+  return age;
+}
+
+function buildEditPanel(t, isVerifying) {
+  const errMsg = t.error_field ? errorMessage(t.error_field) : '';
+  const auditHtml = buildAuditLog(t.audit_log || []);
+  return `<div class="edit-panel">
+    <div class="edit-grid">
+      <div class="edit-field">
+        <label>Full Name</label>
+        <input class="edit-input" id="admin-name-${t.slot}" value="${t.name}" ${isVerifying?'disabled':''} />
+      </div>
+      <div class="edit-field">
+        <label>Date of Birth</label>
+        <input class="edit-input" id="admin-dob-${t.slot}" value="${t.dob||''}" placeholder="DD/MM/YYYY" ${isVerifying?'disabled':''} />
+      </div>
+      <div class="edit-field">
+        <label>PAN Number</label>
+        <input class="edit-input pan-input${t.error_field?' error':''}" id="admin-pan-${t.slot}"
+          value="${t.pan_submitted||''}" placeholder="ABCDE1234F" maxlength="10"
+          oninput="this.value=this.value.toUpperCase()" ${isVerifying?'disabled':''} />
+      </div>
+    </div>
+    ${errMsg ? `<div class="edit-error">⚠ ${errMsg}</div>` : ''}
+    <div>
+      <label style="font-size:11px;color:#666;font-weight:600;text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:5px;">Admin Comment <span style="color:#f87171">*</span></label>
+      <textarea class="comment-field" id="admin-comment-${t.slot}" placeholder="Required — reason for edit or verification…" ${isVerifying?'disabled':''}></textarea>
+    </div>
+    <div class="edit-actions">
+      <button class="btn btn-accent" style="font-size:12px;height:34px;" onclick="adminVerifyPAN(${t.slot})" ${isVerifying?'disabled':''}>
+        ${isVerifying ? '<div class="edit-spinner"></div> Verifying…' : 'Verify PAN'}
+      </button>
+      <button class="btn btn-ghost" style="font-size:12px;height:34px;" onclick="adminSaveDetails(${t.slot})" ${isVerifying?'disabled':''}>Save Details</button>
+      <button class="btn btn-danger" style="font-size:12px;height:34px;" onclick="showOverride(${t.slot})" ${isVerifying?'disabled':''}>Approve without PAN</button>
+    </div>
+    <div class="audit-section">
+      <div class="audit-title">Audit Log</div>
+      ${auditHtml}
+    </div>
+  </div>`;
+}
+
+function buildAuditLog(log) {
+  if (!log || !log.length) return '<div class="audit-empty">No activity yet.</div>';
+  return `<div class="audit-timeline">${log.map(entry => `
+    <div class="audit-item">
+      <div class="audit-dot"></div>
+      <div class="audit-item-text">
+        <strong>${entry.action.replace(/_/g,' ')}</strong>
+        ${entry.by ? `by <strong>${entry.by}</strong>` : ''}
+        ${entry.pan ? `— PAN <code style="color:#CAFF00;font-size:11px">${entry.pan}</code>` : ''}
+        ${entry.result ? `→ <strong>${entry.result.replace(/_/g,' ')}</strong>` : ''}
+        ${entry.comment ? `<br/><em style="color:#666">${entry.comment}</em>` : ''}
+        ${entry.reason ? `<br/><em style="color:#f87171">${entry.reason}</em>` : ''}
+        <span class="audit-ts">${fmtTs(entry.ts)}</span>
+      </div>
+    </div>`).join('')}</div>`;
+}
+
+/* ─────────────────────────────────────────────
+   ADMIN ACTIONS
+───────────────────────────────────────────── */
+async function adminVerifyPAN(slot) {
+  const panEl = document.getElementById(`admin-pan-${slot}`);
+  const commentEl = document.getElementById(`admin-comment-${slot}`);
+  if (!panEl) return;
+  const pan = panEl.value.trim().toUpperCase();
+  const comment = commentEl ? commentEl.value.trim() : '';
+  if (!pan) { alert('Please enter a PAN number.'); return; }
+  if (!comment) { alert('Admin comment is required.'); return; }
+
+  const state = getState();
+  const t = state.travellers.find(x => x.slot === slot);
+  if (!t) return;
+
+  t.pan_submitted = pan;
+  adminVerifying[slot] = true;
+  saveState(state);
+  render();
+
+  const result = await mockVerifyPAN(pan, t.dob, t.name, t.name);
+  applyDecision(t, result, pan);
+
+  t.audit_log = t.audit_log || [];
+  t.audit_log.push({
+    action: 'ADMIN_PAN_VERIFY',
+    by: 'Admin',
+    pan,
+    result: t.pan_status,
+    comment,
+    ts: new Date().toISOString()
+  });
+
+  adminVerifying[slot] = false;
+  saveState(state);
+
+  if (t.pan_status === 'PAN_VERIFIED') {
+    showSlack(`✅ Sent to <strong>#ops-tcs</strong>: Admin verified PAN for <strong>${t.name}</strong> on Booking W2VGW722. Status: VERIFIED.`);
+  } else if (t.pan_status === 'PAN_FLAGGED') {
+    showSlack(`⚠️ Sent to <strong>#ops-tcs</strong>: PAN flagged for <strong>${t.name}</strong> on Booking W2VGW722 — name mismatch. Under review.`);
+  }
+
+  render();
+}
+
+function adminSaveDetails(slot) {
+  const nameEl = document.getElementById(`admin-name-${slot}`);
+  const dobEl = document.getElementById(`admin-dob-${slot}`);
+  const panEl = document.getElementById(`admin-pan-${slot}`);
+  const commentEl = document.getElementById(`admin-comment-${slot}`);
+  const comment = commentEl ? commentEl.value.trim() : '';
+  if (!comment) { alert('Admin comment is required before saving.'); return; }
+
+  const state = getState();
+  const t = state.travellers.find(x => x.slot === slot);
+  if (!t) return;
+
+  if (nameEl) t.name = nameEl.value.trim() || t.name;
+  if (dobEl) t.dob = dobEl.value.trim() || t.dob;
+  if (panEl && panEl.value.trim()) t.pan_submitted = panEl.value.trim().toUpperCase();
+
+  t.audit_log = t.audit_log || [];
+  t.audit_log.push({
+    action: 'ADMIN_DETAILS_SAVED',
+    by: 'Admin',
+    comment,
+    ts: new Date().toISOString()
+  });
+
+  saveState(state);
+  render();
+}
+
+/* ─────────────────────────────────────────────
+   OVERRIDE FLOW
+───────────────────────────────────────────── */
+let overrideTargetSlot = null;
+
+function showOverride(slot) {
+  overrideTargetSlot = slot;
+  document.getElementById('overrideReason').value = '';
+  document.getElementById('overrideNotes').value = '';
+  openModal('overrideModal');
+}
+
+function confirmOverride() {
+  const reason = document.getElementById('overrideReason').value;
+  if (!reason) { alert('Please select an override reason.'); return; }
+  const notes = document.getElementById('overrideNotes').value.trim();
+
+  const state = getState();
+  const t = state.travellers.find(x => x.slot === overrideTargetSlot);
+  if (t) {
+    t.pan_status = 'PAN_VERIFIED'; // force-approve
+    t.audit_log = t.audit_log || [];
+    t.audit_log.push({
+      action: 'ADMIN_OVERRIDE_APPROVED',
+      by: 'Admin',
+      reason,
+      comment: notes || '(no notes)',
+      ts: new Date().toISOString()
+    });
+    saveState(state);
+  }
+
+  closeModal('overrideModal');
+  showSlack(`⚠️ Sent to <strong>#ops-tcs</strong>: Admin approved <strong>${t ? t.name : 'traveller'}</strong> on Booking W2VGW722 <strong>WITHOUT PAN</strong>. TCS differential: ₹197.99. Reason: ${reason.replace(/_/g,' ')}.`);
+  render();
+}
+
+/* ─────────────────────────────────────────────
+   APPROVE FLOW
+───────────────────────────────────────────── */
+function handleApprove() {
+  const state = getState();
+  const indian = state.travellers.filter(t => t.nationality === 'IND');
+  const blocked = indian.filter(t => t.pan_status === 'PAN_PENDING' || t.pan_status === 'PAN_FAILED');
+
+  if (blocked.length === 0) {
+    // All clear — approve directly
+    document.getElementById('bookingStatusPill').textContent = 'CONFIRMED';
+    document.getElementById('bookingStatusPill').className = 'status-pill pill-confirmed';
+    document.getElementById('approveBtn').disabled = true;
+    showSlack(`✅ Sent to <strong>#ops-tcs</strong>: Booking W2VGW722 CONFIRMED by Admin. All TCS compliance requirements met.`);
+    return;
+  }
+
+  // Build gate list
+  const gateList = document.getElementById('gateList');
+  gateList.innerHTML = blocked.map(t => `
+    <div class="flagged-traveller">
+      <div>
+        <div class="ft-name">${t.name}</div>
+        <div class="ft-issue">${t.pan_status === 'PAN_PENDING' ? 'PAN not submitted' : 'PAN verification failed'}</div>
+      </div>
+      <div class="ft-tcs">₹197.99 differential</div>
+    </div>`).join('');
+
+  openModal('gateModal');
+}
+
+function approveWithOutstanding() {
+  closeModal('gateModal');
+  openModal('overrideModal');
+  overrideTargetSlot = null; // will apply to booking-level
+}
+
+/* ─────────────────────────────────────────────
+   POLLING (sync with booking tab)
+───────────────────────────────────────────── */
+let lastSeen = null;
+function poll() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if (raw && raw !== lastSeen) { lastSeen = raw; render(); }
+}
+
+/* ─────────────────────────────────────────────
+   INIT
+───────────────────────────────────────────── */
+getState();
+render();
+lastSeen = localStorage.getItem(STORAGE_KEY);
+setInterval(poll, 1500);
+</script>
+</body>
+</html>
